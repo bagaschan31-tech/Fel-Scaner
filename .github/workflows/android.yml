@@ -24,13 +24,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK
+      - name: Install Android SDK packages
         run: |
-          sdkmanager "platforms;android-37"
-          sdkmanager "platform-tools"
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-37" "platform-tools"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -46,4 +43,3 @@ jobs:
           name: FelScan-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-
