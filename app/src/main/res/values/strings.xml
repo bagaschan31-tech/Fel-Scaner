@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">FelScan</string>
+    <string name="app_tagline">Smart QR &amp; Barcode</string>
+    <string name="app_description">Smart QR &amp; Barcode</string>
+</resources>
