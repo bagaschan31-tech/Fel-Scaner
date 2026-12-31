@@ -86,11 +86,7 @@ jobs:
           if gh release view v2.0.0 >/dev/null 2>&1; then
             echo "Release v2.0.0 already exists; skipping publication."
           else
-            gh release create v2.0.0 build-artifacts/FelScan-debug.apk \\
-              --title "FelScan 2.0.0" \\
-              --target main \\
-              --prerelease \\
-              --notes "## FelScan v2.0.0\n\n- QR Code and Barcode Scanner\n- Continuous Scan and Batch Scanner\n- Advanced Scan History\n- Improved Liquid Glass interface\n- Automated tests and Android debug build passed\n\n**Note:** This is a debug APK for testing, not a production-signed release."
+            gh release create v2.0.0 build-artifacts/FelScan-debug.apk --title "FelScan 2.0.0" --target main --prerelease --notes "FelScan v2.0.0: QR/barcode scanner, continuous scan, batch scanner, advanced history, Liquid Glass UI. Debug APK for testing; not production-signed."
           fi
 
       - name: Check Release Secrets availability
