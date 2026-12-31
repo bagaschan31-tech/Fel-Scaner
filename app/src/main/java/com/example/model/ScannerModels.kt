@@ -68,7 +68,69 @@ enum class CameraPermissionStatus {
     DENIED,
 }
 
+enum class ScanMode(val label: String) {
+    SINGLE("Single"),
+    CONTINUOUS("Continuous"),
+    BATCH("Batch"),
+}
+
+enum class ContinuousSessionStatus(val label: String) {
+    IDLE("Siap"),
+    SCANNING("Memindai"),
+    PAUSED("Dijeda"),
+    FINISHED("Selesai"),
+}
+
+enum class DuplicateCooldownPreset(
+    val label: String,
+    val durationMs: Long,
+) {
+    FAST("Cepat (1,5 dtk)", 1500L),
+    BALANCED("Normal (2,5 dtk)", 2500L),
+    RELAXED("Longgar (4,0 dtk)", 4000L),
+    SESSION_UNIQUE("Sekali/Sesi", Long.MAX_VALUE),
+}
+
+data class ContinuousScanItem(
+    val id: String,
+    val sessionId: String,
+    val sequenceNumber: Int,
+    val rawValue: String,
+    val format: DetectedBarcodeFormat,
+    val timestampEpochMs: Long,
+    val formattedTime: String,
+    val fieldCount: Int = 0,
+    val parsingSummary: String = "Raw teks",
+) {
+    fun toScanResult(): ScanResult = ScanResult(
+        id = id,
+        rawValue = rawValue,
+        format = format,
+        source = ScanSource.CAMERA,
+        timestampEpochMs = timestampEpochMs,
+        formattedTime = formattedTime,
+    )
+}
+
+data class ContinuousSessionState(
+    val sessionId: String? = null,
+    val status: ContinuousSessionStatus = ContinuousSessionStatus.IDLE,
+    val startedAtEpochMs: Long? = null,
+    val finishedAtEpochMs: Long? = null,
+    val formattedStartTime: String? = null,
+    val formattedFinishTime: String? = null,
+    val items: List<ContinuousScanItem> = emptyList(),
+    val selectedIds: Set<String> = emptySet(),
+    val inspectedItem: ContinuousScanItem? = null,
+    val savedToHistoryCount: Int = 0,
+) {
+    val totalCount: Int get() = items.size
+    val qrCount: Int get() = items.count { it.format.codeFormat == CodeFormat.QR_CODE }
+    val barcodeCount: Int get() = items.count { it.format.codeFormat == CodeFormat.BARCODE }
+}
+
 data class ScannerUiState(
+    val scanMode: ScanMode = ScanMode.SINGLE,
     val permissionStatus: CameraPermissionStatus = CameraPermissionStatus.UNKNOWN,
     val isScanningActive: Boolean = false,
     val isCameraBound: Boolean = false,
@@ -78,5 +140,7 @@ data class ScannerUiState(
     val isDecodingImage: Boolean = false,
     val isReadingPaused: Boolean = false,
     val currentResult: ScanResult? = null,
+    val continuousSession: ContinuousSessionState = ContinuousSessionState(),
+    val batchScanner: BatchScannerSessionState = BatchScannerSessionState(),
     val error: ScannerError? = null,
 )

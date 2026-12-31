@@ -2,4 +2,8 @@
     <string name="app_name">FelScan</string>
     <string name="app_tagline">Smart QR &amp; Barcode</string>
     <string name="app_description">Smart QR &amp; Barcode</string>
+    <string name="continuous_scan_title">Continuous Scan</string>
+    <string name="continuous_scan_subtitle">Pindai banyak QR &amp; Barcode berurutan</string>
+    <string name="batch_scan_title">Batch Scanner</string>
+    <string name="batch_scan_subtitle">Deteksi multi QR &amp; Barcode dari kamera atau gambar</string>
 </resources>

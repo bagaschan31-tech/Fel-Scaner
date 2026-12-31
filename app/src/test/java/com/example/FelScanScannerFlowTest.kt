@@ -12,7 +12,6 @@ import com.example.model.ScannerError
 import com.example.model.ThemeMode
 import com.example.service.scanner.ImageScanOutcome
 import com.example.service.scanner.SmartParserHook
-import com.example.util.Constants
 import com.example.viewmodel.FelScanViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,7 +54,7 @@ private class FakeLocalStorageService : LocalStorageService {
     }
 
     override suspend fun saveHistoryItems(items: List<ScanHistoryItem>) {
-        historyFlow.value = items.take(Constants.MAX_HISTORY_ITEMS)
+        historyFlow.value = items
     }
 
     override suspend fun clearAll() {
@@ -141,7 +140,7 @@ class FelScanScannerFlowTest {
     }
 
     @Test
-    fun `scan dedup, smart parser hook, scanNext, and max 7 history cap work cleanly`() = runTest(testDispatcher) {
+    fun `scan dedup, smart parser hook, scanNext, and unlimited history persistence work cleanly`() = runTest(testDispatcher) {
         val vm = createViewModel()
         vm.syncCameraPermission(true)
         vm.startScanning()
@@ -166,7 +165,7 @@ class FelScanScannerFlowTest {
         assertTrue(vm.scannerState.value.isReadingPaused)
         assertEquals(1, repository.historyItems.first().size)
 
-        // Scan next resets result and allows scanning 8 more items, keeping max 7 in repository
+        // Scan next resets result and allows scanning 8 more items without 7-item cap
         for (i in 2..9) {
             vm.scanNext()
             assertNull(vm.scannerState.value.currentResult)
@@ -183,7 +182,7 @@ class FelScanScannerFlowTest {
         }
 
         val savedHistory = repository.historyItems.first()
-        assertEquals(Constants.MAX_HISTORY_ITEMS, savedHistory.size)
+        assertEquals(9, savedHistory.size)
         assertEquals("0001234567899", savedHistory.first().content)
     }
 

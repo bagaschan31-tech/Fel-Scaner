@@ -12,8 +12,13 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import com.example.model.BoundingBoxRect
+import com.example.model.CameraFrameMeta
 import com.example.model.DetectedBarcodeFormat
+import com.example.model.RawCameraBarcodeDetection
+import com.example.model.ScanMode
 import com.example.model.ScanResult
 import com.example.model.ScanSource
 import com.example.model.ScannerError
@@ -32,18 +37,33 @@ class CameraBarcodeScanner(
     private val context: Context,
 ) {
     private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val barcodeScanner: BarcodeScanner =
+    @Volatile
+    private var isScannerInitialized = false
+    private val barcodeScanner: BarcodeScanner by lazy {
+        isScannerInitialized = true
         BarcodeScanning.getClient(BarcodeFormatMapper.createMlKitOptions())
+    }
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var activeCamera: Camera? = null
 
     private val isStartingOrActive = AtomicBoolean(false)
+    private val isProcessingFrame = AtomicBoolean(false)
     @Volatile
     private var isReadingPaused: Boolean = false
+    @Volatile
+    private var scanMode: ScanMode = ScanMode.SINGLE
 
     fun setReadingPaused(paused: Boolean) {
         isReadingPaused = paused
+    }
+
+    fun setContinuousMode(enabled: Boolean) {
+        scanMode = if (enabled) ScanMode.CONTINUOUS else ScanMode.SINGLE
+    }
+
+    fun setScanMode(mode: ScanMode) {
+        scanMode = mode
     }
 
     fun startCamera(
@@ -52,6 +72,7 @@ class CameraBarcodeScanner(
         onCodeDetected: (ScanResult) -> Unit,
         onCameraReady: (hasFlashUnit: Boolean) -> Unit,
         onError: (ScannerError) -> Unit,
+        onFrameBatchDetected: (List<RawCameraBarcodeDetection>, CameraFrameMeta) -> Unit = { _, _ -> },
     ) {
         if (!isStartingOrActive.compareAndSet(false, true)) {
             return
@@ -63,8 +84,19 @@ class CameraBarcodeScanner(
         providerFuture.addListener(
             {
                 try {
+                    if (!isStartingOrActive.get() ||
+                        lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED
+                    ) {
+                        isStartingOrActive.set(false)
+                        return@addListener
+                    }
+
                     val provider = providerFuture.get()
                     cameraProvider = provider
+
+                    if (!isStartingOrActive.get()) {
+                        return@addListener
+                    }
 
                     val selector = CameraSelector.DEFAULT_BACK_CAMERA
                     if (!provider.hasCamera(selector)) {
@@ -85,6 +117,7 @@ class CameraBarcodeScanner(
                         analyzeFrame(
                             imageProxy = imageProxy,
                             onCodeDetected = onCodeDetected,
+                            onFrameBatchDetected = onFrameBatchDetected,
                             onUnsupportedFormat = { onError(ScannerError.UnsupportedFormat) },
                         )
                     }
@@ -97,7 +130,6 @@ class CameraBarcodeScanner(
                         imageAnalysis,
                     )
                     activeCamera = camera
-                    isReadingPaused = false
 
                     val hasFlash = camera.cameraInfo.hasFlashUnit()
                     onCameraReady(hasFlash)
@@ -117,54 +149,129 @@ class CameraBarcodeScanner(
     private fun analyzeFrame(
         imageProxy: ImageProxy,
         onCodeDetected: (ScanResult) -> Unit,
+        onFrameBatchDetected: (List<RawCameraBarcodeDetection>, CameraFrameMeta) -> Unit,
         onUnsupportedFormat: () -> Unit,
     ) {
-        if (isReadingPaused) {
+        if (isReadingPaused || !isProcessingFrame.compareAndSet(false, true)) {
             imageProxy.close()
             return
         }
 
         val mediaImage = imageProxy.image
         if (mediaImage == null) {
+            isProcessingFrame.set(false)
             imageProxy.close()
             return
         }
 
+        val rotationDegrees = imageProxy.imageInfo.rotationDegrees
+        val uprightWidth = if (rotationDegrees % 180 != 0) imageProxy.height else imageProxy.width
+        val uprightHeight = if (rotationDegrees % 180 != 0) imageProxy.width else imageProxy.height
+        val frameMeta = CameraFrameMeta(
+            uprightWidth = uprightWidth,
+            uprightHeight = uprightHeight,
+            rotationDegrees = rotationDegrees,
+        )
+
         val inputImage = InputImage.fromMediaImage(
             mediaImage,
-            imageProxy.imageInfo.rotationDegrees,
+            rotationDegrees,
         )
 
         barcodeScanner.process(inputImage)
             .addOnSuccessListener { barcodes ->
-                if (isReadingPaused || barcodes.isEmpty()) return@addOnSuccessListener
+                if (isReadingPaused) return@addOnSuccessListener
 
-                val barcode = barcodes.firstOrNull() ?: return@addOnSuccessListener
-                val raw = BarcodeFormatMapper.extractRawString(
-                    rawValue = barcode.rawValue,
-                    rawBytes = barcode.rawBytes,
-                ) ?: return@addOnSuccessListener
+                when (scanMode) {
+                    ScanMode.BATCH -> {
+                        val now = System.currentTimeMillis()
+                        val detections = buildList {
+                            for (barcode in barcodes) {
+                                val raw = BarcodeFormatMapper.extractRawString(
+                                    rawValue = barcode.rawValue,
+                                    rawBytes = barcode.rawBytes,
+                                ) ?: continue
+                                val format = BarcodeFormatMapper.fromMlKitFormat(barcode.format)
+                                if (format == DetectedBarcodeFormat.UNKNOWN || !format.isSupported) {
+                                    continue
+                                }
+                                val rect = barcode.boundingBox?.let { box ->
+                                    BoundingBoxRect(
+                                        left = box.left.toFloat(),
+                                        top = box.top.toFloat(),
+                                        right = box.right.toFloat(),
+                                        bottom = box.bottom.toFloat(),
+                                    )
+                                }
+                                add(
+                                    RawCameraBarcodeDetection(
+                                        rawValue = raw,
+                                        format = format,
+                                        boundingBox = rect,
+                                        timestampEpochMs = now,
+                                    )
+                                )
+                            }
+                        }
+                        onFrameBatchDetected(detections, frameMeta)
+                    }
 
-                val format = BarcodeFormatMapper.fromMlKitFormat(barcode.format)
-                if (format == DetectedBarcodeFormat.UNKNOWN || !format.isSupported) {
-                    onUnsupportedFormat()
-                    return@addOnSuccessListener
+                    ScanMode.CONTINUOUS -> {
+                        if (barcodes.isEmpty()) return@addOnSuccessListener
+                        for (barcode in barcodes) {
+                            val raw = BarcodeFormatMapper.extractRawString(
+                                rawValue = barcode.rawValue,
+                                rawBytes = barcode.rawBytes,
+                            ) ?: continue
+                            val format = BarcodeFormatMapper.fromMlKitFormat(barcode.format)
+                            if (format == DetectedBarcodeFormat.UNKNOWN || !format.isSupported) {
+                                continue
+                            }
+                            val now = System.currentTimeMillis()
+                            onCodeDetected(
+                                ScanResult(
+                                    id = ScanTimestampFormatter.newId(),
+                                    rawValue = raw,
+                                    format = format,
+                                    source = ScanSource.CAMERA,
+                                    timestampEpochMs = now,
+                                    formattedTime = ScanTimestampFormatter.format(now),
+                                )
+                            )
+                        }
+                    }
+
+                    ScanMode.SINGLE -> {
+                        if (barcodes.isEmpty()) return@addOnSuccessListener
+                        val barcode = barcodes.firstOrNull() ?: return@addOnSuccessListener
+                        val raw = BarcodeFormatMapper.extractRawString(
+                            rawValue = barcode.rawValue,
+                            rawBytes = barcode.rawBytes,
+                        ) ?: return@addOnSuccessListener
+
+                        val format = BarcodeFormatMapper.fromMlKitFormat(barcode.format)
+                        if (format == DetectedBarcodeFormat.UNKNOWN || !format.isSupported) {
+                            onUnsupportedFormat()
+                            return@addOnSuccessListener
+                        }
+
+                        isReadingPaused = true
+                        val now = System.currentTimeMillis()
+                        onCodeDetected(
+                            ScanResult(
+                                id = ScanTimestampFormatter.newId(),
+                                rawValue = raw,
+                                format = format,
+                                source = ScanSource.CAMERA,
+                                timestampEpochMs = now,
+                                formattedTime = ScanTimestampFormatter.format(now),
+                            )
+                        )
+                    }
                 }
-
-                isReadingPaused = true
-                val now = System.currentTimeMillis()
-                onCodeDetected(
-                    ScanResult(
-                        id = ScanTimestampFormatter.newId(),
-                        rawValue = raw,
-                        format = format,
-                        source = ScanSource.CAMERA,
-                        timestampEpochMs = now,
-                        formattedTime = ScanTimestampFormatter.format(now),
-                    )
-                )
             }
             .addOnCompleteListener {
+                isProcessingFrame.set(false)
                 imageProxy.close()
             }
     }
@@ -206,7 +313,9 @@ class CameraBarcodeScanner(
 
     fun release() {
         stopCamera()
-        runCatching { barcodeScanner.close() }
+        if (isScannerInitialized) {
+            runCatching { barcodeScanner.close() }
+        }
         runCatching { analysisExecutor.shutdown() }
     }
 }

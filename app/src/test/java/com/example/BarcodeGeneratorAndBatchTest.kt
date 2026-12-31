@@ -15,7 +15,6 @@ import com.example.service.generator.BarcodeGeneratorService
 import com.example.service.generator.BarcodeValidationResult
 import com.example.service.generator.GeneratorConfig
 import com.example.service.generator.QrErrorCorrection
-import com.example.util.Constants
 import com.example.viewmodel.FelScanViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,7 +58,7 @@ private class InMemoryStorageForGeneratorTest : LocalStorageService {
     }
 
     override suspend fun saveHistoryItems(items: List<ScanHistoryItem>) {
-        historyFlow.value = items.take(Constants.MAX_HISTORY_ITEMS)
+        historyFlow.value = items
     }
 
     override suspend fun clearAll() {

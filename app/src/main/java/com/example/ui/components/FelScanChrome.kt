@@ -8,6 +8,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -43,9 +44,11 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Settings
@@ -87,6 +90,7 @@ import com.example.model.ToastTone
 import com.example.ui.theme.AmberGlassWarning
 import com.example.ui.theme.EmeraldAccent
 import com.example.ui.theme.LocalGlassTokens
+import com.example.ui.theme.LocalMotionConfig
 import com.example.util.Constants
 
 @Composable
@@ -147,22 +151,47 @@ fun FelScanTopBar(
             }
         }
 
-        Surface(
-            shape = CircleShape,
-            color = glass.cardFillElevated,
-            border = BorderStroke(1.dp, glass.cardSpecularTop.copy(alpha = 0.75f)),
-            shadowElevation = 4.dp,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier.testTag("settings_button"),
+            val isDark = glass.isDark || themeMode == ThemeMode.DARK
+            Surface(
+                shape = CircleShape,
+                color = glass.cardFillElevated,
+                border = BorderStroke(1.dp, glass.cardSpecularTop.copy(alpha = 0.75f)),
+                shadowElevation = 4.dp,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = "Buka Pengaturan",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(21.dp),
-                )
+                IconButton(
+                    onClick = onToggleTheme,
+                    modifier = Modifier.testTag("theme_quick_toggle_button"),
+                ) {
+                    Icon(
+                        imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = if (isDark) "Ganti ke Mode Terang" else "Ganti ke Mode Gelap",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = glass.cardFillElevated,
+                border = BorderStroke(1.dp, glass.cardSpecularTop.copy(alpha = 0.75f)),
+                shadowElevation = 4.dp,
+            ) {
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.testTag("settings_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Buka Pengaturan",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
             }
         }
     }
@@ -175,6 +204,10 @@ fun LiquidGlassBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalGlassTokens.current
+    val motion = LocalMotionConfig.current
+    val navCorner = (glass.cornerRadiusDp + 4.dp).coerceIn(16.dp, 32.dp)
+    val pillCorner = (navCorner - 6.dp).coerceAtLeast(10.dp)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -188,18 +221,18 @@ fun LiquidGlassBottomBar(
                 .fillMaxWidth()
                 .shadow(
                     elevation = 14.dp,
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(navCorner),
                     ambientColor = glass.shadowColor,
                     spotColor = glass.shadowColor,
                 )
-                .clip(RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(navCorner))
                 .background(glass.navBarFill)
                 .border(
                     width = 1.dp,
                     brush = Brush.linearGradient(
                         listOf(glass.cardSpecularTop, glass.cardSpecularBottom)
                     ),
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(navCorner),
                 )
                 .padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -210,7 +243,7 @@ fun LiquidGlassBottomBar(
                 val interaction = remember { MutableInteractionSource() }
                 val pillColor by animateColorAsState(
                     targetValue = if (selected) glass.navActivePill else Color.Transparent,
-                    animationSpec = spring(),
+                    animationSpec = if (motion.isMotionReduced) snap() else spring(),
                     label = "nav_pill",
                 )
                 val tint by animateColorAsState(
@@ -219,7 +252,7 @@ fun LiquidGlassBottomBar(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    animationSpec = spring(),
+                    animationSpec = if (motion.isMotionReduced) snap() else spring(),
                     label = "nav_tint",
                 )
 
@@ -235,7 +268,7 @@ fun LiquidGlassBottomBar(
                         .weight(1f)
                         .heightIn(min = 50.dp)
                         .subtlePressScale(interaction, pressedScale = 0.96f)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(pillCorner))
                         .background(pillColor)
                         .clickable(interactionSource = interaction, indication = null) {
                             onSelectTab(tab)
@@ -271,10 +304,11 @@ fun FelScanSplashOverlay(
     visible: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val motion = LocalMotionConfig.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(150)),
-        exit = fadeOut(tween(340)),
+        enter = fadeIn(tween(motion.duration(150))),
+        exit = fadeOut(tween(motion.duration(340))),
         modifier = modifier,
     ) {
         LiquidGlassBackground {
@@ -307,10 +341,11 @@ fun FelScanToastHost(
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalGlassTokens.current
+    val motion = LocalMotionConfig.current
     AnimatedVisibility(
         visible = toast != null,
-        enter = fadeIn(tween(200)) + slideInVertically { -it / 2 },
-        exit = fadeOut(tween(180)) + slideOutVertically { -it / 2 },
+        enter = fadeIn(tween(motion.duration(200))) + slideInVertically(tween(motion.duration(200))) { -it / 2 },
+        exit = fadeOut(tween(motion.duration(180))) + slideOutVertically(tween(motion.duration(180))) { -it / 2 },
         modifier = modifier,
     ) {
         if (toast != null) {
@@ -363,16 +398,22 @@ fun FelScanLoadingIndicator(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "loading_pulse")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "loading_alpha",
-    )
+    val motion = LocalMotionConfig.current
+    val alpha = if (motion.isMotionReduced) {
+        1f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "loading_pulse")
+        val animatedAlpha by infiniteTransition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "loading_alpha",
+        )
+        animatedAlpha
+    }
 
     LiquidGlassCard(
         modifier = modifier.testTag("loading_indicator"),

@@ -1,7 +1,5 @@
 package com.example.model
 
-import com.example.util.Constants
-
 enum class NavTab(
     val route: String,
     val label: String,
@@ -43,7 +41,17 @@ data class AppSettings(
     val defaultBarcodeColorArgb: Int = 0xFF0F172A.toInt(),
     val autoFlashlight: Boolean = false,
     val vibrateOnScan: Boolean = true,
-)
+    val soundOnScan: Boolean = false,
+    val continuousCooldownMs: Long = com.example.util.Constants.DEFAULT_CONTINUOUS_COOLDOWN_MS,
+    val batchDuplicatePolicy: BatchDuplicatePolicy = BatchDuplicatePolicy.REMOVE_DUPLICATES,
+    val historyMaxRecords: Int = 0, // 0 = Tanpa batas
+    val historyRetentionDays: Int = 0, // 0 = Selamanya
+    val historyAutoCleanup: Boolean = false,
+    val themeCustomization: ThemeCustomizationSettings = ThemeCustomizationSettings(),
+) {
+    val isDarkEffective: Boolean
+        get() = themeCustomization.isDark || themeMode == ThemeMode.DARK
+}
 
 data class ScanHistoryItem(
     val id: String,
@@ -54,6 +62,12 @@ data class ScanHistoryItem(
     val formattedTime: String,
     val fieldCount: Int = 0,
     val parsingSummary: String = "Raw teks",
+    val detailedFormat: DetectedBarcodeFormat? = null,
+    val source: HistorySource = HistorySource.CAMERA,
+    val sessionId: String? = null,
+    val isFavorite: Boolean = false,
+    val folderId: String? = null,
+    val notes: String = "",
 )
 
 data class BatchEntry(
@@ -95,5 +109,5 @@ sealed interface UiState<out T> {
 
 data class HistoryCapacity(
     val count: Int,
-    val max: Int = Constants.MAX_HISTORY_ITEMS,
+    val max: Int = 0, // 0 = Tanpa batas
 )

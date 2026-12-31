@@ -12,10 +12,23 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve source file and line numbers for readable crash reports
+-keepattributes SourceFile,LineNumberTable,*Annotation*
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# FelScan domain models & Room entities
+-keep class com.example.model.** { *; }
+-keep class com.example.data.local.db.** { *; }
+
+# ML Kit Barcode Scanning & CameraX
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class androidx.camera.** { *; }
+
+# ZXing QR & Barcode generation
+-keep class com.google.zxing.** { *; }
+-dontwarn com.google.zxing.**
+
+# Kotlin Coroutines
+-keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
+-keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+

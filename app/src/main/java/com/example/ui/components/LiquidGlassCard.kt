@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -36,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -53,19 +55,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.CodeFormat
-import com.example.ui.theme.DeepNavy
-import com.example.ui.theme.EmeraldAccent
 import com.example.ui.theme.LocalGlassTokens
-import com.example.ui.theme.PrimaryGreen
+import com.example.ui.theme.LocalMotionConfig
 
 fun Modifier.subtlePressScale(
     interactionSource: MutableInteractionSource,
     pressedScale: Float = 0.975f,
 ): Modifier = composed {
+    val motion = LocalMotionConfig.current
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(stiffness = 550f, dampingRatio = 0.72f),
+        targetValue = if (isPressed && !motion.isMotionReduced) pressedScale else 1f,
+        animationSpec = if (motion.isMotionReduced) {
+            snap()
+        } else {
+            spring(stiffness = 550f, dampingRatio = 0.72f)
+        },
         label = "press_scale",
     )
     graphicsLayer {
@@ -80,6 +85,9 @@ fun FelScanBrandMark(
     size: Dp = 40.dp,
 ) {
     val glass = LocalGlassTokens.current
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
     val cornerRadius = size * 0.28f
     Box(
         modifier = modifier
@@ -93,7 +101,7 @@ fun FelScanBrandMark(
             .clip(RoundedCornerShape(cornerRadius))
             .background(
                 Brush.linearGradient(
-                    colors = listOf(DeepNavy, PrimaryGreen),
+                    colors = listOf(secondary, primary),
                 )
             )
             .border(
@@ -110,23 +118,18 @@ fun FelScanBrandMark(
             val strokePx = (w * 0.11f).coerceAtLeast(2f)
             val bracketColor = Color.White
 
-            // Top-Left bracket
             drawLine(bracketColor, Offset(0f, arm), Offset(0f, 0f), strokePx, StrokeCap.Round)
             drawLine(bracketColor, Offset(0f, 0f), Offset(arm, 0f), strokePx, StrokeCap.Round)
 
-            // Top-Right bracket
             drawLine(bracketColor, Offset(w - arm, 0f), Offset(w, 0f), strokePx, StrokeCap.Round)
             drawLine(bracketColor, Offset(w, 0f), Offset(w, arm), strokePx, StrokeCap.Round)
 
-            // Bottom-Left bracket
             drawLine(bracketColor, Offset(0f, h - arm), Offset(0f, h), strokePx, StrokeCap.Round)
             drawLine(bracketColor, Offset(0f, h), Offset(arm, h), strokePx, StrokeCap.Round)
 
-            // Bottom-Right bracket
             drawLine(bracketColor, Offset(w - arm, h), Offset(w, h), strokePx, StrokeCap.Round)
             drawLine(bracketColor, Offset(w, h - arm), Offset(w, h), strokePx, StrokeCap.Round)
 
-            // Subtle inner QR corner square
             val dotSize = w * 0.20f
             drawRoundRect(
                 color = Color.White.copy(alpha = 0.85f),
@@ -136,9 +139,8 @@ fun FelScanBrandMark(
                 style = Stroke(width = strokePx * 0.7f),
             )
 
-            // Crisp emerald scan beam across center
             drawLine(
-                color = EmeraldAccent,
+                color = tertiary,
                 start = Offset(-w * 0.08f, h * 0.54f),
                 end = Offset(w * 1.08f, h * 0.54f),
                 strokeWidth = strokePx * 0.95f,
@@ -161,40 +163,48 @@ fun LiquidGlassBackground(
                 brush = Brush.verticalGradient(
                     colors = listOf(glass.backdropTop, glass.backdropBottom)
                 )
-            )
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(glass.ambientOrbPrimary, Color.Transparent),
+            ),
+    ) {
+        // Soft ambient orb layer with RenderEffect blur on API 31+ (safe fallback on older APIs)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (glass.blurRadiusDp > 0.dp) Modifier.blur(glass.blurRadiusDp) else Modifier)
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glass.ambientOrbPrimary, Color.Transparent),
+                            center = Offset(size.width * 0.14f, size.height * 0.10f),
+                            radius = size.width * 0.72f,
+                        ),
+                        radius = size.width * 0.72f,
                         center = Offset(size.width * 0.14f, size.height * 0.10f),
-                        radius = size.width * 0.70f,
-                    ),
-                    radius = size.width * 0.70f,
-                    center = Offset(size.width * 0.14f, size.height * 0.10f),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(glass.ambientOrbSecondary, Color.Transparent),
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glass.ambientOrbSecondary, Color.Transparent),
+                            center = Offset(size.width * 0.88f, size.height * 0.62f),
+                            radius = size.width * 0.66f,
+                        ),
+                        radius = size.width * 0.66f,
                         center = Offset(size.width * 0.88f, size.height * 0.62f),
-                        radius = size.width * 0.65f,
-                    ),
-                    radius = size.width * 0.65f,
-                    center = Offset(size.width * 0.88f, size.height * 0.62f),
-                )
-            },
-        content = content,
-    )
+                    )
+                },
+        )
+        content()
+    }
 }
 
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape? = null,
     elevated: Boolean = false,
     contentPadding: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glass = LocalGlassTokens.current
+    val resolvedShape = shape ?: RoundedCornerShape(glass.cornerRadiusDp)
     val fill = if (elevated) glass.cardFillElevated else glass.cardFill
     val borderBrush = Brush.linearGradient(
         colors = listOf(glass.cardSpecularTop, glass.cardSpecularBottom),
@@ -204,13 +214,13 @@ fun LiquidGlassCard(
         modifier = modifier
             .shadow(
                 elevation = if (elevated) 12.dp else 6.dp,
-                shape = shape,
+                shape = resolvedShape,
                 ambientColor = glass.shadowColor,
                 spotColor = glass.shadowColor,
             )
-            .clip(shape)
+            .clip(resolvedShape)
             .background(fill)
-            .border(width = 1.dp, brush = borderBrush, shape = shape)
+            .border(width = 1.dp, brush = borderBrush, shape = resolvedShape)
             .padding(contentPadding),
         content = content,
     )
@@ -263,15 +273,19 @@ fun FormatSegmentedSelector(
     testTagPrefix: String = "format",
 ) {
     val glass = LocalGlassTokens.current
+    val motion = LocalMotionConfig.current
+    val outerCorner = (glass.cornerRadiusDp - 6.dp).coerceAtLeast(10.dp)
+    val innerCorner = (outerCorner - 3.dp).coerceAtLeast(8.dp)
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(outerCorner))
             .background(glass.pillBackground)
             .border(
                 width = 1.dp,
                 color = glass.cardSpecularTop.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(outerCorner),
             )
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -285,7 +299,7 @@ fun FormatSegmentedSelector(
                 } else {
                     Color.Transparent
                 },
-                animationSpec = spring(),
+                animationSpec = if (motion.isMotionReduced) snap() else spring(),
                 label = "format_pill_bg",
             )
             val textColor by animateColorAsState(
@@ -294,7 +308,7 @@ fun FormatSegmentedSelector(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                animationSpec = spring(),
+                animationSpec = if (motion.isMotionReduced) snap() else spring(),
                 label = "format_pill_fg",
             )
 
@@ -303,7 +317,7 @@ fun FormatSegmentedSelector(
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .subtlePressScale(interaction)
-                    .clip(RoundedCornerShape(13.dp))
+                    .clip(RoundedCornerShape(innerCorner))
                     .background(bgColor)
                     .clickable(interactionSource = interaction, indication = null) {
                         onSelectFormat(format)

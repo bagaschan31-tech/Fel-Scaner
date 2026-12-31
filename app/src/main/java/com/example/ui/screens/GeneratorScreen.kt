@@ -2,6 +2,12 @@ package com.example.ui.screens
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,7 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -71,8 +79,11 @@ import com.example.ui.components.FormatSegmentedSelector
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.subtlePressScale
+import com.example.ui.theme.AmberGlassWarning
 import com.example.ui.theme.LocalGlassTokens
+import com.example.ui.theme.LocalMotionConfig
 import com.example.viewmodel.GeneratorUiState
+import kotlin.math.abs
 
 @Composable
 fun GeneratorScreen(
@@ -94,9 +105,15 @@ fun GeneratorScreen(
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalGlassTokens.current
+    val motion = LocalMotionConfig.current
     val haptic = LocalHapticFeedback.current
     val config = state.config
     var showAdvanced by remember { mutableStateOf(false) }
+    val lowColorContrast = remember(config.codeColorArgb, config.backgroundColorArgb) {
+        val fgLum = Color(config.codeColorArgb).luminance()
+        val bgLum = Color(config.backgroundColorArgb).luminance()
+        abs(fgLum - bgLum) < 0.25f
+    }
 
     val selectedGroup = config.format.codeFormat
     val groupFormats = remember(selectedGroup) {
@@ -271,33 +288,39 @@ fun GeneratorScreen(
                         .testTag("generator_preview_area"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (previewBitmap != null) {
-                        Image(
-                            bitmap = previewBitmap.asImageBitmap(),
-                            contentDescription = "Hasil ${config.format.displayName}",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 240.dp)
-                                .clip(RoundedCornerShape(10.dp)),
-                        )
-                    } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.QrCode2,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(32.dp),
+                    Crossfade(
+                        targetState = previewBitmap,
+                        animationSpec = tween(motion.duration(200)),
+                        label = "generator_preview_fade",
+                    ) { bmp ->
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Hasil ${config.format.displayName}",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 240.dp)
+                                    .clip(RoundedCornerShape(10.dp)),
                             )
-                            Text(
-                                text = "Tekan Generate untuk menampilkan ${config.format.displayName}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
+                        } else {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.QrCode2,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                                Text(
+                                    text = "Tekan Generate untuk menampilkan ${config.format.displayName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 }
@@ -448,7 +471,11 @@ fun GeneratorScreen(
                     )
                 }
 
-                AnimatedVisibility(visible = showAdvanced) {
+                AnimatedVisibility(
+                    visible = showAdvanced,
+                    enter = fadeIn(tween(motion.duration(180))) + expandVertically(tween(motion.duration(220))),
+                    exit = fadeOut(tween(motion.duration(150))) + shrinkVertically(tween(motion.duration(180))),
+                ) {
                     Column(
                         modifier = Modifier.padding(top = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -504,6 +531,31 @@ fun GeneratorScreen(
                             onSelectColor = onSelectBackgroundColor,
                             presets = BarcodeGeneratorService.backgroundColorPresets,
                         )
+
+                        if (lowColorContrast) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(AmberGlassWarning.copy(alpha = 0.14f))
+                                    .padding(10.dp)
+                                    .testTag("generator_contrast_warning"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = AmberGlassWarning,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "Kontras warna kode & latar rendah — gunakan kombinasi lebih kontras agar mudah dipindai.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                     }
                 }
             }

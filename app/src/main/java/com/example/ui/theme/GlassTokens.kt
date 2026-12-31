@@ -3,6 +3,8 @@ package com.example.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 @Immutable
 data class GlassTokens(
@@ -21,13 +23,25 @@ data class GlassTokens(
     val inputFill: Color,
     val shadowColor: Color,
     val dividerColor: Color,
+    val cornerRadiusDp: Dp = 22.dp,
+    val blurRadiusDp: Dp = 12.dp,
+    val glassAlpha: Float = 0.78f,
 )
+
+@Immutable
+data class MotionConfig(
+    val animationsEnabled: Boolean = true,
+    val reducedMotion: Boolean = false,
+) {
+    val isMotionReduced: Boolean get() = !animationsEnabled || reducedMotion
+    fun duration(defaultMs: Int): Int = if (isMotionReduced) 0 else defaultMs
+}
 
 val LightGlassTokens = GlassTokens(
     isDark = false,
     backdropTop = Color(0xFFF5F8F6),
     backdropBottom = Color(0xFFECF3EF),
-    ambientOrbPrimary = Color(0xFF174D3D).copy(alpha = 0.08f),
+    ambientOrbPrimary = Color(0xFF174D3D).copy(alpha = 0.09f),
     ambientOrbSecondary = Color(0xFF102B3F).copy(alpha = 0.06f),
     cardFill = Color.White.copy(alpha = 0.78f),
     cardFillElevated = Color.White.copy(alpha = 0.92f),
@@ -39,6 +53,9 @@ val LightGlassTokens = GlassTokens(
     inputFill = Color(0xFFFFFFFF).copy(alpha = 0.90f),
     shadowColor = Color(0xFF102B3F).copy(alpha = 0.08f),
     dividerColor = Color(0xFFD6E2DC).copy(alpha = 0.70f),
+    cornerRadiusDp = 22.dp,
+    blurRadiusDp = 12.dp,
+    glassAlpha = 0.78f,
 )
 
 val DarkGlassTokens = GlassTokens(
@@ -57,6 +74,10 @@ val DarkGlassTokens = GlassTokens(
     inputFill = Color(0xFF0D2333).copy(alpha = 0.75f),
     shadowColor = Color.Black.copy(alpha = 0.36f),
     dividerColor = Color(0xFF2D5570).copy(alpha = 0.65f),
+    cornerRadiusDp = 22.dp,
+    blurRadiusDp = 12.dp,
+    glassAlpha = 0.74f,
 )
 
 val LocalGlassTokens = staticCompositionLocalOf { LightGlassTokens }
+val LocalMotionConfig = staticCompositionLocalOf { MotionConfig() }

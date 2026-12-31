@@ -118,6 +118,7 @@ fun BatchScreen(
     onShareZip: () -> Unit,
     onShowToast: (String, ToastTone) -> Unit,
     contentPadding: PaddingValues,
+    onOpenBatchScanner: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -200,17 +201,36 @@ fun BatchScreen(
                 .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "Batch Generator",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = "Buat kode massal dari teks, tabel manual, atau impor TXT & CSV lalu ekspor PNG atau ZIP.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Batch Generator",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "Buat kode massal dari teks, tabel manual, atau impor TXT & CSV lalu ekspor PNG atau ZIP.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (onOpenBatchScanner != null) {
+                    TextButton(
+                        onClick = onOpenBatchScanner,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("batch_gen_to_batch_scanner_button"),
+                    ) {
+                        Text("Batch Scan")
+                    }
+                }
             }
 
             // 1. Input & Import Card
